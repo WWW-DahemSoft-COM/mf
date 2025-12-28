@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>تسجيل عبر التحقق بالإيميل</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<!-- EmailJS -->
+<script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+
+<style>
+body {
+    font-family: Tahoma;
+    background: #f2f2f2;
+    padding: 20px;
+}
+
+.container {
+    max-width: 400px;
+    margin: auto;
+    background: #fff;
+    padding: 20px;
+    border-radius: 10px;
+}
+
+h3 {
+    text-align: center;
+}
+
+input, button {
+    width: 100%;
+    padding: 10px;
+    margin: 8px 0;
+    border-radius: 6px;
+}
+
+input {
+    border: 1px solid #ccc;
+}
+
+button {
+    border: none;
+    background: #007bff;
+    color: #fff;
+    cursor: pointer;
+}
+
+button:disabled {
+    background: #aaa;
+}
+
+.hidden {
+    display: none;
+}
+
+.avatar {
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    margin: auto;
+    display: block;
+}
+
+.logout {
+    background: #dc3545;
+}
+.timer {
+    text-align: center;
+    color: #555;
+    margin-top: 5px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <!-- صورة الحساب -->
+    <img id="avatar" class="avatar hidden">
+
+    <!-- الخطوة 1 -->
+    <div id="stepEmail">
+        <h3>تسجيل الدخول</h3>
+        <input type="email" id="email" placeholder="أدخل بريدك الإلكتروني">
+        <button onclick="sendCode()" id="sendBtn">إرسال رمز التحقق</button>
+        <div class="timer" id="resendTimer"></div>
+    </div>
+
+    <!-- الخطوة 2 -->
+    <div id="stepCode" class="hidden">
+        <h3>أدخل رمز التحقق</h3>
+        <input type="text" id="codeInput">
+        <button onclick="verifyCode()">تأكيد</button>
+        <div class="timer" id="codeTimer"></div>
+    </div>
+
+    <!-- الخطوة 3 -->
+    <div id="stepInfo" class="hidden">
+        <h3>بيانات العميل</h3>
+        <input type="text" id="name" placeholder="الاسم الكريم">
+        <input type="tel" id="phone" placeholder="رقم الهاتف">
+        <button onclick="saveUser()">حفظ</button>
+    </div>
+
+    <button class="logout hidden" id="logoutBtn" onclick="logout()">تسجيل خروج</button>
+
+</div>
+
+<script>
+emailjs.init("LvplNbthA7eiVBy2e");
+
+let generatedCode = "";
+let codeExpireTime = 0;
+let resendCooldown = 30;
+
+// تحميل بيانات المستخدم
+window.onload = () => {
+    const user = JSON.parse(localStorage.getItem("userData"));
+    if (user) {
+        showAvatar(user.email);
+        document.getElementById("logoutBtn").classList.remove("hidden");
+        document.getElementById("stepEmail").classList.add("hidden");
+    }
+};
+
+// إرسال الرمز
+function sendCode() {
+    const email = document.getElementById("email").value;
+    if (!email) return alert("أدخل الإيميل");
+
+    generatedCode = Math.floor(100000 + Math.random() * 900000).toString();
+    codeExpireTime = Date.now() + 60000; // دقيقة
+
+    emailjs.send("service_gmq9peo", "template_r5lq8ha", {
+        to_email: email,
+        code: generatedCode
+    }).then(() => {
+        document.getElementById("stepEmail").classList.add("hidden");
+        document.getElementById("stepCode").classList.remove("hidden");
+        startCodeTimer();
+        startResendTimer();
+    }, () => alert("فشل الإرسال"));
+}
+
+// التحقق من الرمز
+function verifyCode() {
+    if (Date.now() > codeExpireTime) {
+        alert("انتهت صلاحية الرمز");
+        return;
+    }
+    if (document.getElementById("codeInput").value === generatedCode) {
+        document.getElementById("stepCode").classList.add("hidden");
+        document.getElementById("stepInfo").classList.remove("hidden");
+    } else {
+        alert("رمز غير صحيح");
+    }
+}
+
+// حفظ المستخدم
+function saveUser() {
+    const name = nameInput.value;
+    const phone = phoneInput.value;
+    const email = emailInput.value;
+
+    if (!name || !phone) return alert("أدخل جميع البيانات");
+
+    localStorage.setItem("userData", JSON.stringify({name, phone, email}));
+    showAvatar(email);
+    document.getElementById("stepInfo").classList.add("hidden");
+    document.getElementById("logoutBtn").classList.remove("hidden");
+}
+
+// صورة Gravatar
+function showAvatar(email) {
+    const hash = md5(email.trim().toLowerCase());
+    avatar.src = `https://www.gravatar.com/avatar/${hash}?d=identicon`;
+    avatar.classList.remove("hidden");
+}
+
+// تسجيل خروج
+function logout() {
+    localStorage.clear();
+    location.reload();
+}
+
+// مؤقت صلاحية الرمز
+function startCodeTimer() {
+    const timer = document.getElementById("codeTimer");
+    const interval = setInterval(() => {
+        const remaining = Math.max(0, Math.floor((codeExpireTime - Date.now()) / 1000));
+        timer.textContent = `صلاحية الرمز: ${remaining} ثانية`;
+        if (remaining <= 0) clearInterval(interval);
+    }, 1000);
+}
+
+// إعادة الإرسال بعد 30 ثانية
+function startResendTimer() {
+    const btn = document.getElementById("sendBtn");
+    const timer = document.getElementById("resendTimer");
+    btn.disabled = true;
+    let t = resendCooldown;
+
+    const interval = setInterval(() => {
+        timer.textContent = `إعادة الإرسال بعد ${t--} ثانية`;
+        if (t < 0) {
+            clearInterval(interval);
+            btn.disabled = false;
+            timer.textContent = "";
+        }
+    }, 1000);
+}
+
+/* MD5 */
+function md5(string) {
+return CryptoJS.MD5(string).toString();
+}
+</script>
+
+<!-- مكتبة MD5 -->
+<script src="https://cdn.jsdelivr.net/npm/crypto-js@4.1.1/crypto-js.min.js"></script>
+
+</body>
+</html>
